@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AR-CS Flashcards — Interactive 3D Preview &amp; Printable Markers</title>
+  <script src="https://cdn.jsdelivr.net/npm/aframe@1.3.0/dist/aframe.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: rgba(15, 23, 42, 0.88);
+      --border: rgba(148, 163, 184, 0.24);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --radius: 14px;
+      --font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font);
+      color: var(--text);
+      background: var(--bg);
+      height: 100%;
+    }
+    .top-nav {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(12px);
+    }
+    .top-nav-brand { font-weight: 700; font-size: 0.95rem; }
+    .top-nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      color: var(--text);
+    }
+    .nav-pill.is-active, .nav-pill:hover {
+      background: var(--accent);
+      color: #0b1120;
+      border-color: var(--accent);
+    }
+    .switcher-bar {
+      position: fixed;
+      top: 66px;
+      left: 12px;
+      right: 12px;
+      z-index: 25;
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hud-container {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(520px, calc(100vw - 24px));
+      z-index: 25;
+    }
+    .hud-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--card-accent, var(--accent));
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .hud-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .hud-badge { display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--card-accent, var(--accent)); }
+    .hud-title { margin: 2px 0 0; font-size: 1.08rem; }
+    .hud-scale-readout { font-size: 0.78rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.08); color: var(--muted); }
+    .hud-facts { margin: 10px 0 12px; padding-left: 18px; font-size: 0.83rem; line-height: 1.45; color: #e2e8f0; }
+    .hud-facts li + li { margin-top: 4px; }
+    .hud-controls { display: flex; gap: 6px; flex-wrap: wrap; }
+    .hud-btn {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .hud-btn:hover { background: rgba(255,255,255,0.16); }
+    .hud-btn-accent { margin-left: auto; background: var(--card-accent, var(--accent)); color: #0b1120; border-color: transparent; }
+    .hud-quiz { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .hud-quiz-q { margin: 0 0 8px; font-size: 0.85rem; font-weight: 600; }
+    .hud-quiz-options { display: grid; gap: 6px; }
+    .hud-quiz-opt {
+      text-align: left;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.05);
+      color: var(--text);
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .hud-quiz-opt.is-correct { background: rgba(34,197,94,0.25); border-color: #22c55e; }
+    .hud-quiz-opt.is-wrong { background: rgba(239,68,68,0.25); border-color: #ef4444; }
+    .hud-quiz-feedback { margin: 8px 0 0; font-size: 0.78rem; line-height: 1.4; }
+    .hud-quiz-feedback.ok { color: #86efac; }
+    .hud-quiz-feedback.err { color: #fca5a5; }
+    .hidden { display: none !important; }
+
+    /* Printable Markers View */
+    #markers-view {
+      position: fixed;
+      inset: 0;
+      overflow-y: auto;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 82px 20px 40px;
+      z-index: 20;
+    }
+    .print-sheet {
+      max-width: 820px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+    .flashcard {
+      background: #ffffff;
+      border: 2px dashed #94a3b8;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .flashcard-label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; }
+    .flashcard h3 { margin: 0; font-size: 1.12rem; color: #0f172a; }
+    .flashcard-hint { margin: 0; font-size: 0.78rem; color: #64748b; }
+    @media (max-width: 640px) { .print-sheet { grid-template-columns: 1fr; } }
+    @media print {
+      .no-print { display: none !important; }
+      #markers-view { position: static; padding: 0; background: #ffffff; }
+      .flashcard { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-nav no-print">
+    <span class="top-nav-brand">AR-CS Flashcards</span>
+    <nav class="top-nav-links">
+      <button type="button" id="tab-3d" class="nav-pill is-active">🧊 3D Preview</button>
+      <button type="button" id="tab-cards" class="nav-pill">🖨️ Printable 3×3 Markers</button>
+      <button type="button" id="btn-print" class="nav-pill hidden" onclick="window.print()">Print / Save PDF</button>
+    </nav>
+  </header>
+
+  <div id="preview-view">
+    <div id="card-switcher" class="switcher-bar no-print"></div>
+    <a-scene
+      embedded
+      vr-mode-ui="enabled: false"
+      renderer="antialias: true; colorManagement: true;"
+      background="color: #0b1120"
+      style="position: fixed; inset: 0; width: 100vw; height: 100vh;"
+    >
+      <a-entity light="type: ambient; intensity: 0.95"></a-entity>
+      <a-entity light="type: directional; intensity: 0.85" position="2 4 3"></a-entity>
+      <a-entity light="type: point; intensity: 0.4; color: #38bdf8" position="-2 2 -2"></a-entity>
+
+      <a-entity id="turntable" position="0 0.25 -2.6" rotation="12 0 0">
+        <a-entity id="preview-slot"></a-entity>
+      </a-entity>
+      <a-entity camera look-controls="enabled: false" position="0 0.95 0"></a-entity>
+    </a-scene>
+    <section id="hud-root" class="hud-container no-print" aria-live="polite"></section>
+  </div>
+
+  <div id="markers-view" class="hidden">
+    <div id="flashcard-sheet" class="print-sheet"></div>
+  </div>
+
+  <script>
+    const CARDS_DATA = [
+      {
+        id: 0, badge: 'Card 0', title: 'OSI 7-Layer Model', subtitle: 'Networking Fundamentals', accent: '#38bdf8',
+        facts: [
+          'Divides network communication into 7 modular layers from Physical (L1) to Application (L7).',
+          'Sender encapsulates data top-down (L7 → L1), adding headers; receiver decapsulates bottom-up (L1 → L7).',
+          'Standardizes protocols so hardware and software from different vendors can interoperate.'
+        ],
+        quiz: {
+          question: 'Which OSI layer handles logical IP addressing and packet routing across networks?',
+          options: ['Layer 2 — Data Link', 'Layer 3 — Network', 'Layer 4 — Transport'],
+          answerIndex: 1,
+          explanation: 'Layer 3 (Network) handles logical addressing (IP) and routing packets between networks.'
+        }
+      },
+      {
+        id: 1, badge: 'Card 1', title: 'Star Network Topology', subtitle: 'Local Area Networks (LAN)', accent: '#a78bfa',
+        facts: [
+          'Every client node connects directly to a central switch or router via its own dedicated link.',
+          'Isolates faults: if one cable or PC fails, the rest of the network keeps running normally.',
+          'Single point of failure: if the central switch/router goes down, all connected nodes lose connectivity.'
+        ],
+        quiz: {
+          question: 'What happens in a Star topology if one workstation cable gets unplugged?',
+          options: ['The entire network crashes', 'Only that single workstation loses connection', 'All packets reverse direction'],
+          answerIndex: 1,
+          explanation: 'Each device has an independent link to the central hub/switch, so one broken cable only affects that node.'
+        }
+      },
+      {
+        id: 2, badge: 'Card 2', title: 'Firewall & Packet Filtering', subtitle: 'Cybersecurity & Defense', accent: '#34d399',
+        facts: [
+          'Inspects incoming and outgoing network packets against security rules (IP, port, protocol).',
+          'Allows legitimate traffic (e.g., HTTPS on port 443) to reach internal servers safely.',
+          'Drops or blocks unauthorized/malicious packets before they can exploit internal services.'
+        ],
+        quiz: {
+          question: 'What is the primary job of a packet-filtering firewall?',
+          options: ['Encrypting hard drives at rest', 'Allowing or blocking packets based on defined rules', 'Increasing Wi-Fi signal range'],
+          answerIndex: 1,
+          explanation: 'A packet-filtering firewall checks packet headers (IP, port, protocol) and allows or blocks traffic per policy.'
+        }
+      },
+      {
+        id: 3, badge: 'Card 3', title: 'CPU Architecture', subtitle: 'Computer Organization', accent: '#fbbf24',
+        facts: [
+          'Control Unit (CU) fetches instructions from RAM, decodes them, and coordinates execution signals.',
+          'Arithmetic Logic Unit (ALU) performs math (add, subtract) and logic (AND, OR, compare) operations.',
+          'Registers hold immediate operands and addresses at the highest speed inside the processor.'
+        ],
+        quiz: {
+          question: 'Which CPU component performs addition, subtraction, and bitwise comparisons?',
+          options: ['Control Unit (CU)', 'Arithmetic Logic Unit (ALU)', 'Main Memory (RAM)'],
+          answerIndex: 1,
+          explanation: 'The ALU executes all arithmetic calculations and logical comparisons during the Execute phase.'
+        }
+      }
+    ];
+
+    const BARCODE_3X3_MATRICES = {
+      0: [[1,1,1,1,1],[1,1,0,0,1],[1,0,0,0,1],[1,1,0,0,1],[1,1,1,1,1]],
+      1: [[1,1,1,1,1],[1,1,0,0,1],[1,0,0,0,1],[1,1,1,0,1],[1,1,1,1,1]],
+      2: [[1,1,1,1,1],[1,1,0,0,1],[1,0,0,1,1],[1,1,0,0,1],[1,1,1,1,1]],
+      3: [[1,1,1,1,1],[1,1,0,0,1],[1,0,0,1,1],[1,1,1,0,1],[1,1,1,1,1]]
+    };
+
+    function renderBarcodeSvg(value, sizePx = 210) {
+      const grid = BARCODE_3X3_MATRICES[value];
+      const rects = [];
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          if (grid[r][c] === 1) rects.push(`<rect x="${c + 1}" y="${r + 1}" width="1" height="1" fill="#000000"/>`);
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7 7" width="${sizePx}" height="${sizePx}" shape-rendering="crispEdges"><rect x="0" y="0" width="7" height="7" fill="#ffffff"/>${rects.join('')}</svg>`;
+    }
+
+    const ANIM_EVENTS = 'pauseEvents: pause-anim; resumeEvents: resume-anim';
+
+    function buildModelMarkup(cardId) {
+      if (cardId === 0) {
+        const layers = [
+          { num: 1, name: 'L1 Physical', color: '#ef4444' },
+          { num: 2, name: 'L2 Data Link', color: '#f97316' },
+          { num: 3, name: 'L3 Network', color: '#f59e0b' },
+          { num: 4, name: 'L4 Transport', color: '#22c55e' },
+          { num: 5, name: 'L5 Session', color: '#06b6d4' },
+          { num: 6, name: 'L6 Presentation', color: '#3b82f6' },
+          { num: 7, name: 'L7 Application', color: '#8b5cf6' }
+        ];
+        return `<a-entity class="model-root" scale="1 1 1" animation__spin="property: rotation; to: 0 360 0; loop: true; dur: 18000; easing: linear; ${ANIM_EVENTS}">
+          <a-cylinder radius="0.82" height="0.05" position="0 0.025 0" color="#1e293b"></a-cylinder>
+          ${layers.map((l, i) => `<a-entity position="0 ${(0.14 + i * 0.18).toFixed(2)} 0">
+            <a-box width="1.15" height="0.11" depth="0.62" color="${l.color}" material="metalness: 0.25; roughness: 0.35"></a-box>
+            <a-text value="${l.name}" align="center" color="#ffffff" width="2.1" position="0 0 0.33" side="double"></a-text>
+          </a-entity>`).join('')}
+          <a-sphere radius="0.085" color="#38bdf8" material="emissive: #0284c7; emissiveIntensity: 0.7" position="0.72 0.16 0"
+            animation__flow="property: position; from: 0.72 0.16 0; to: 0.72 1.24 0; dir: alternate; loop: true; dur: 2600; easing: easeInOutQuad; ${ANIM_EVENTS}"></a-sphere>
+          <a-cylinder radius="0.014" height="1.12" position="0.72 0.70 0" color="#64748b" material="opacity: 0.65; transparent: true"></a-cylinder>
+        </a-entity>`;
+      }
+      if (cardId === 1) {
+        const nodes = [
+          { label: 'PC-1', x: 0.9, z: 0, rotY: -90, color: '#38bdf8' },
+          { label: 'PC-2', x: -0.9, z: 0, rotY: 90, color: '#818cf8' },
+          { label: 'PC-3', x: 0, z: 0.9, rotY: 180, color: '#34d399' },
+          { label: 'PC-4', x: 0, z: -0.9, rotY: 0, color: '#f472b6' }
+        ];
+        return `<a-entity class="model-root" scale="1 1 1" animation__spin="property: rotation; to: 0 360 0; loop: true; dur: 22000; easing: linear; ${ANIM_EVENTS}">
+          <a-cylinder radius="1.15" height="0.04" position="0 0.02 0" color="#1e293b"></a-cylinder>
+          <a-cylinder radius="0.24" height="0.28" position="0 0.18 0" color="#6366f1"></a-cylinder>
+          <a-sphere radius="0.06" position="0 0.36 0" color="#22c55e" material="emissive: #22c55e; emissiveIntensity: 0.8"
+            animation__pulse="property: scale; from: 0.85 0.85 0.85; to: 1.35 1.35 1.35; dir: alternate; loop: true; dur: 900; ${ANIM_EVENTS}"></a-sphere>
+          <a-text value="ROUTER / SWITCH" align="center" color="#ffffff" width="2.0" position="0 0.54 0" side="double"></a-text>
+          ${nodes.map((n, i) => `<a-entity>
+            <a-cylinder radius="0.018" height="0.86" position="${(n.x/2).toFixed(2)} 0.18 ${(n.z/2).toFixed(2)}" rotation="${n.x !== 0 ? '0 0 90' : '90 0 0'}" color="#94a3b8"></a-cylinder>
+            <a-entity position="${n.x} 0.22 ${n.z}" rotation="0 ${n.rotY} 0">
+              <a-box width="0.28" height="0.22" depth="0.22" color="${n.color}"></a-box>
+              <a-box width="0.22" height="0.14" depth="0.02" position="0 0.02 0.115" color="#0f172a"></a-box>
+              <a-text value="${n.label}" align="center" color="#f8fafc" width="1.6" position="0 0.23 0" side="double"></a-text>
+            </a-entity>
+            <a-sphere radius="0.055" color="#fde047" material="emissive: #eab308; emissiveIntensity: 0.7" position="0 0.22 0"
+              animation__pkt="property: position; from: 0 0.22 0; to: ${n.x} 0.22 ${n.z}; dir: alternate; loop: true; dur: ${1400 + i * 250}; easing: easeInOutSine; ${ANIM_EVENTS}"></a-sphere>
+          </a-entity>`).join('')}
+        </a-entity>`;
+      }
+      if (cardId === 2) {
+        return `<a-entity class="model-root" scale="1 1 1" animation__sway="property: rotation; from: 0 -18 0; to: 0 18 0; dir: alternate; loop: true; dur: 6500; easing: easeInOutSine; ${ANIM_EVENTS}">
+          <a-box width="2.0" height="0.05" depth="0.95" position="0 0.025 0" color="#1e293b"></a-box>
+          <a-entity position="-0.78 0.32 0"><a-sphere radius="0.18" color="#38bdf8"></a-sphere><a-text value="INTERNET" align="center" color="#e0f2fe" width="1.7" position="0 0.30 0" side="double"></a-text></a-entity>
+          <a-entity position="0 0.42 0">
+            <a-box width="0.10" height="0.72" depth="0.78" color="#f97316" material="opacity: 0.72; transparent: true; emissive: #ea580c; emissiveIntensity: 0.45"
+              animation__shield="property: material.opacity; from: 0.55; to: 0.85; dir: alternate; loop: true; dur: 1200; ${ANIM_EVENTS}"></a-box>
+            <a-text value="FIREWALL" align="center" color="#ffedd5" width="2.1" position="0 0.46 0" side="double"></a-text>
+          </a-entity>
+          <a-entity position="0.78 0.36 0">
+            <a-box width="0.28" height="0.56" depth="0.32" color="#334155"></a-box>
+            <a-box width="0.20" height="0.04" depth="0.33" position="0 0.14 0" color="#34d399"></a-box>
+            <a-box width="0.20" height="0.04" depth="0.33" position="0 0.02 0" color="#34d399"></a-box>
+            <a-text value="SERVER" align="center" color="#dcfce7" width="1.7" position="0 0.40 0" side="double"></a-text>
+          </a-entity>
+          <a-sphere radius="0.065" color="#22c55e" material="emissive: #16a34a; emissiveIntensity: 0.8" position="-0.62 0.44 0.16"
+            animation__pass="property: position; from: -0.62 0.44 0.16; to: 0.62 0.44 0.16; loop: true; dur: 2200; easing: linear; ${ANIM_EVENTS}"></a-sphere>
+          <a-octahedron radius="0.075" color="#ef4444" material="emissive: #dc2626; emissiveIntensity: 0.85" position="-0.62 0.24 -0.16"
+            animation__reject="property: position; from: -0.62 0.24 -0.16; to: -0.10 0.24 -0.16; dir: alternate; loop: true; dur: 1100; easing: easeOutCubic; ${ANIM_EVENTS}"></a-octahedron>
+        </a-entity>`;
+      }
+      return `<a-entity class="model-root" scale="1 1 1" animation__spin="property: rotation; to: 0 360 0; loop: true; dur: 20000; easing: linear; ${ANIM_EVENTS}">
+        <a-box width="1.65" height="0.06" depth="1.25" position="0 0.03 0" color="#064e3b"></a-box>
+        <a-entity position="-0.45 0.24 -0.25"><a-box width="0.52" height="0.28" depth="0.38" color="#3b82f6"></a-box><a-text value="Control Unit" align="center" color="#ffffff" width="1.5" position="0 0.24 0" side="double"></a-text></a-entity>
+        <a-entity position="0.45 0.24 -0.25"><a-box width="0.52" height="0.28" depth="0.38" color="#f59e0b"></a-box><a-text value="ALU" align="center" color="#ffffff" width="1.6" position="0 0.24 0" side="double"></a-text></a-entity>
+        <a-entity position="0 0.18 0.32"><a-box width="0.62" height="0.18" depth="0.26" color="#a855f7"></a-box><a-text value="Registers" align="center" color="#ffffff" width="1.5" position="0 0.19 0" side="double"></a-text></a-entity>
+        <a-entity position="-0.62 0.22 0.36"><a-box width="0.28" height="0.26" depth="0.32" color="#10b981"></a-box><a-text value="RAM" align="center" color="#ffffff" width="1.5" position="0 0.22 0" side="double"></a-text></a-entity>
+        <a-box width="0.90" height="0.02" depth="0.04" position="0 0.075 -0.25" color="#fbbf24"></a-box>
+        <a-box width="0.04" height="0.02" depth="0.58" position="-0.45 0.075 0.04" color="#38bdf8"></a-box>
+        <a-box width="0.04" height="0.02" depth="0.58" position="0.45 0.075 0.04" color="#34d399"></a-box>
+        <a-sphere radius="0.05" color="#38bdf8" material="emissive: #0284c7; emissiveIntensity: 0.85" position="-0.45 0.12 0.32"
+          animation__fetch="property: position; from: -0.45 0.12 0.32; to: -0.45 0.12 -0.25; loop: true; dur: 1600; easing: linear; ${ANIM_EVENTS}"></a-sphere>
+        <a-sphere radius="0.05" color="#fde047" material="emissive: #eab308; emissiveIntensity: 0.85" position="-0.45 0.12 -0.25"
+          animation__exec="property: position; from: -0.45 0.12 -0.25; to: 0.45 0.12 -0.25; loop: true; dur: 1600; easing: linear; ${ANIM_EVENTS}"></a-sphere>
+      </a-entity>`;
+    }
+
+    const state = { activeCardId: 0, isPaused: false, scale: 1.0, quizOpen: false, selectedOption: null };
+    const slot = document.getElementById('preview-slot');
+    const switcher = document.getElementById('card-switcher');
+    const hudRoot = document.getElementById('hud-root');
+    const turntable = document.getElementById('turntable');
+
+    function syncModel(remount) {
+      if (remount) slot.innerHTML = buildModelMarkup(state.activeCardId);
+      const root = slot.querySelector('.model-root');
+      if (root) root.setAttribute('scale', `${state.scale} ${state.scale} ${state.scale}`);
+      const evt = state.isPaused ? 'pause-anim' : 'resume-anim';
+      slot.querySelectorAll('*').forEach((el) => { if (typeof el.emit === 'function') el.emit(evt, null, false); });
+    }
+
+    function renderHud() {
+      const card = CARDS_DATA[state.activeCardId];
+      switcher.innerHTML = CARDS_DATA.map((c) => `
+        <button type="button" class="nav-pill ${c.id === state.activeCardId ? 'is-active' : ''}" data-card="${c.id}">
+          ${c.badge}: ${c.title.split(' ')[0]}
+        </button>
+      `).join('');
+
+      const quizHtml = state.quizOpen ? `
+        <div class="hud-quiz">
+          <p class="hud-quiz-q">${card.quiz.question}</p>
+          <div class="hud-quiz-options">
+            ${card.quiz.options.map((opt, idx) => {
+              let cls = 'hud-quiz-opt';
+              if (state.selectedOption !== null) {
+                if (idx === card.quiz.answerIndex) cls += ' is-correct';
+                else if (idx === state.selectedOption) cls += ' is-wrong';
+              }
+              return `<button type="button" class="${cls}" data-act="ans" data-idx="${idx}">${opt}</button>`;
+            }).join('')}
+          </div>
+          ${state.selectedOption !== null ? `<p class="hud-quiz-feedback ${state.selectedOption === card.quiz.answerIndex ? 'ok' : 'err'}">${state.selectedOption === card.quiz.answerIndex ? 'Correct! ' : 'Not quite — '}${card.quiz.explanation}</p>` : ''}
+        </div>` : '';
+
+      hudRoot.innerHTML = `
+        <div class="hud-card" style="--card-accent: ${card.accent}">
+          <div class="hud-header">
+            <div>
+              <span class="hud-badge">${card.badge} · ${card.subtitle}</span>
+              <h2 class="hud-title">${card.title}</h2>
+            </div>
+            <span class="hud-scale-readout">${state.scale.toFixed(2)}×</span>
+          </div>
+          <ul class="hud-facts">${card.facts.map((f) => `<li>${f}</li>`).join('')}</ul>
+          <div class="hud-controls">
+            <button type="button" class="hud-btn" data-act="pause">${state.isPaused ? '▶ Play' : '⏸ Pause'}</button>
+            <button type="button" class="hud-btn" data-act="down">−</button>
+            <button type="button" class="hud-btn" data-act="reset">1×</button>
+            <button type="button" class="hud-btn" data-act="up">+</button>
+            <button type="button" class="hud-btn hud-btn-accent" data-act="quiz">${state.quizOpen ? 'Hide Quiz' : 'Mini Quiz'}</button>
+          </div>
+          ${quizHtml}
+        </div>`;
+    }
+
+    switcher.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-card]');
+      if (!btn) return;
+      state.activeCardId = Number(btn.dataset.card);
+      state.selectedOption = null;
+      syncModel(true);
+      renderHud();
+    });
+
+    hudRoot.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      const act = btn.dataset.act;
+      if (act === 'pause') state.isPaused = !state.isPaused;
+      if (act === 'down') state.scale = Math.round(Math.max(0.5, state.scale - 0.15) * 100) / 100;
+      if (act === 'up') state.scale = Math.round(Math.min(1.8, state.scale + 0.15) * 100) / 100;
+      if (act === 'reset') state.scale = 1.0;
+      if (act === 'quiz') state.quizOpen = !state.quizOpen;
+      if (act === 'ans') state.selectedOption = Number(btn.dataset.idx);
+      syncModel(false);
+      renderHud();
+    });
+
+    // Drag to rotate
+    let dragging = false, lastX = 0, rotY = 0;
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.hud-container, .top-nav, .switcher-bar, #markers-view')) return;
+      dragging = true; lastX = e.clientX;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      rotY += (e.clientX - lastX) * 0.6;
+      lastX = e.clientX;
+      turntable.setAttribute('rotation', `12 ${rotY} 0`);
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    // Printable markers sheet
+    document.getElementById('flashcard-sheet').innerHTML = CARDS_DATA.map((c) => `
+      <article class="flashcard">
+        <span class="flashcard-label">${c.badge} · 3×3 Barcode Value ${c.id}</span>
+        <h3>${c.title}</h3>
+        <div>${renderBarcodeSvg(c.id, 210)}</div>
+        <p class="flashcard-hint">${c.subtitle} — Scan with Live AR camera</p>
+      </article>
+    `).join('');
+
+    // View tab toggle
+    const tab3d = document.getElementById('tab-3d');
+    const tabCards = document.getElementById('tab-cards');
+    const btnPrint = document.getElementById('btn-print');
+    const previewView = document.getElementById('preview-view');
+    const markersView = document.getElementById('markers-view');
+
+    tab3d.addEventListener('click', () => {
+      tab3d.classList.add('is-active');
+      tabCards.classList.remove('is-active');
+      btnPrint.classList.add('hidden');
+      previewView.classList.remove('hidden');
+      markersView.classList.add('hidden');
+    });
+    tabCards.addEventListener('click', () => {
+      tabCards.classList.add('is-active');
+      tab3d.classList.remove('is-active');
+      btnPrint.classList.remove('hidden');
+      previewView.classList.add('hidden');
+      markersView.classList.remove('hidden');
+    });
+
+    syncModel(true);
+    renderHud();
+  </script>
+</body>
+</html>

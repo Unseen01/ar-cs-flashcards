@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AR-CS Flashcards — Interactive WebAR CS/IT Learning</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="landing-wrap">
+    <section class="hero">
+      <span class="hero-kicker">100% Free · Browser-Based WebAR</span>
+      <h1>AR-CS Flashcards</h1>
+      <p>
+        Scan printable 3×3 barcode cards with your phone or laptop webcam to explore interactive
+        3D Computer Science &amp; IT models—or test every model right now in No-Camera 3D Preview mode.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="ar.html">📷 Launch AR Camera</a>
+        <a class="btn" href="preview.html">🧊 Open 3D Preview (No Camera)</a>
+        <a class="btn" href="cards.html">🖨️ Print / View Flashcards</a>
+      </div>
+    </section>
+
+    <section>
+      <h2 style="margin: 0 0 6px; font-size: 1.25rem;">Included 3D Learning Cards</h2>
+      <p style="margin: 0; color: var(--muted); font-size: 0.9rem;">
+        Click any card to inspect its 3D model and mini-quiz immediately in 3D Preview mode.
+      </p>
+      <div id="topic-grid" class="card-grid"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { CARDS_DATA } from './js/cards-data.js';
+
+    const grid = document.getElementById('topic-grid');
+    grid.innerHTML = CARDS_DATA.map((card) => `
+      <a class="topic-card" href="preview.html?card=${card.id}" style="border-top: 3px solid ${card.accent}">
+        <span class="topic-badge" style="color: ${card.accent}">${card.badge} · ${card.subtitle}</span>
+        <h3>${card.title}</h3>
+        <p>${card.facts[0]}</p>
+        <span class="topic-card-link">Inspect in 3D →</span>
+      </a>
+    `).join('');
+  </script>
+</body>
+</html>

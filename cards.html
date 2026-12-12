@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Printable 3×3 Barcode Flashcards — AR-CS Flashcards</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="print-page">
+  <header class="top-nav no-print">
+    <span class="top-nav-brand">AR-CS Flashcards · Printable Markers</span>
+    <nav class="top-nav-links">
+      <a class="nav-pill" href="index.html">Home</a>
+      <a class="nav-pill" href="ar.html">Live AR</a>
+      <a class="nav-pill" href="preview.html">3D Preview</a>
+      <button type="button" class="nav-pill is-active" onclick="window.print()">🖨️ Print Sheet</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="flashcard-sheet" class="print-sheet"></div>
+  </main>
+
+  <script type="module">
+    import { CARDS_DATA } from './js/cards-data.js';
+    import { renderBarcodeSvg } from './js/barcode-svg.js';
+
+    const sheet = document.getElementById('flashcard-sheet');
+    sheet.innerHTML = CARDS_DATA.map((card) => `
+      <article class="flashcard">
+        <span class="flashcard-label">${card.badge} · 3×3 Barcode Value ${card.id}</span>
+        <h3>${card.title}</h3>
+        <div class="flashcard-marker">${renderBarcodeSvg(card.id, 210)}</div>
+        <p class="flashcard-hint">
+          ${card.subtitle} — Point Live AR camera at this marker
+        </p>
+      </article>
+    `).join('');
+  </script>
+</body>
+</html>
