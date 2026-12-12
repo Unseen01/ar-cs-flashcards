@@ -46,20 +46,22 @@ export function renderBarcodeSvg(value, sizePx = 220) {
     throw new RangeError(`Unsupported 3x3 barcode marker value: ${value}`);
   }
 
-  const rects = [];
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 5; col++) {
-      if (grid[row][col] === 1) {
-        // Offset by +1 to leave a clean 1-unit white quiet zone around the marker
-        rects.push(`<rect x="${col + 1}" y="${row + 1}" width="1" height="1" fill="#000000"/>`);
+  // Extract the inner 3x3 cells (rows 1..3, cols 1..3)
+  // Draw a 6x6 black marker (25% border on each side) with a 3x3 inner pattern (50% = patternRatio 0.5)
+  // inside an 8x8 viewBox for a clean white quiet zone.
+  const rects = [
+    '<rect x="0" y="0" width="8" height="8" fill="#ffffff"/>',
+    '<rect x="1" y="1" width="6" height="6" fill="#000000"/>',
+    '<rect x="2.5" y="2.5" width="3" height="3" fill="#ffffff"/>'
+  ];
+
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      if (grid[r + 1][c + 1] === 1) {
+        rects.push(`<rect x="${2.5 + c}" y="${2.5 + r}" width="1" height="1" fill="#000000"/>`);
       }
     }
   }
 
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7 7" width="${sizePx}" height="${sizePx}" shape-rendering="crispEdges" role="img" aria-label="AR.js 3x3 Barcode Marker ${value}">`,
-    `<rect x="0" y="0" width="7" height="7" fill="#ffffff"/>`,
-    ...rects,
-    `</svg>`
-  ].join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="${sizePx}" height="${sizePx}" shape-rendering="crispEdges" role="img" aria-label="AR.js 3x3 Barcode Marker ${value}">${rects.join('')}</svg>`;
 }
